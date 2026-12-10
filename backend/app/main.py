@@ -41,7 +41,7 @@ from .pipeline.ingest import IngestResult, ingest_pdf
 # limit holds per process; see app/ratelimit.py before scaling out.
 _guess_limiter = FailureLimiter(max_failures=5, window_seconds=600)
 from .pipeline.link import recompute_threads, reresolve_package
-from .pipeline.storage import LocalBlobStore
+from .pipeline.storage import blob_store_for, read_blob
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
@@ -498,7 +498,7 @@ def _ingest_blocking(
     """Every blocking step of an ingest, isolated so it can be handed to a
     threadpool. HTTPExceptions raised here propagate out of run_in_threadpool
     normally and are handled by FastAPI exactly as if raised inline."""
-    store = LocalBlobStore(settings.storage_root)
+    store = blob_store_for(settings)
     # Works against OpenAI or any OpenAI-compatible gateway (OpenRouter):
     # see extract.resolve_base_url / resolve_model.
     client = make_client(openai_api_key)
@@ -797,8 +797,9 @@ def download_original(sha256: str, request: Request):
             row = cur.fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="No such document.")
-    path = Path(row[0].removeprefix("file://"))
-    if not path.is_file():
+    try:
+        pdf_bytes = read_blob(settings, row[0])
+    except FileNotFoundError:
         raise HTTPException(status_code=404, detail="Original file missing from storage.")
     # HTTP headers are latin-1; real filenames here are not. One of these
     # documents is "... GFC Drawing \u2013 Superstructure ...", whose en dash
@@ -809,7 +810,7 @@ def download_original(sha256: str, request: Request):
     ascii_name = filename.encode("ascii", "replace").decode("ascii").replace('"', "")
     quoted = urllib.parse.quote(filename, safe="")
     return Response(
-        content=path.read_bytes(),
+        content=pdf_bytes,
         media_type="application/pdf",
         headers={
             "Content-Disposition":
@@ -877,10 +878,11 @@ def get_page_raster(sha256: str, page_no: int, request: Request):
     if row is None:
         raise HTTPException(status_code=404, detail=f"No raster for {sha256!r} page {page_no}")
 
-    path = Path(row[0].removeprefix("file://"))
-    if not path.is_file():
-        raise HTTPException(status_code=404, detail="Raster file missing on disk")
-    return Response(content=path.read_bytes(), media_type="image/png")
+    try:
+        png_bytes = read_blob(settings, row[0])
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="Raster file missing from storage")
+    return Response(content=png_bytes, media_type="image/png")
 
 
 @app.get("/api/packages/{package_id}/citations/ambiguous")

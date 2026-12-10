@@ -66,3 +66,60 @@ def verify_original(store: BlobStore, sha256: str) -> bool:
     look, not the authority on what the bytes are; only the hash is."""
     data = store.get(original_key(sha256))
     return sha256_hex(data) == sha256
+
+
+class S3BlobStore:
+    """S3-compatible object store (AWS S3, Cloudflare R2, MinIO). Same key layout
+    and immutability contract as LocalBlobStore, so the switch is configuration."""
+
+    def __init__(self, bucket: str, endpoint_url: str | None, region: str):
+        import boto3
+
+        self.bucket = bucket
+        self._s3 = boto3.client("s3", endpoint_url=endpoint_url, region_name=region)
+
+    def exists(self, key: str) -> bool:
+        from botocore.exceptions import ClientError
+
+        try:
+            self._s3.head_object(Bucket=self.bucket, Key=key)
+            return True
+        except ClientError as e:
+            if e.response.get("Error", {}).get("Code") in ("404", "NoSuchKey", "NotFound"):
+                return False
+            raise
+
+    def put(self, key: str, data: bytes, *, immutable: bool = True) -> str:
+        if immutable and self.exists(key):
+            raise FileExistsError(f"refusing to overwrite immutable key {key}")
+        self._s3.put_object(Bucket=self.bucket, Key=key, Body=data)
+        return self.uri(key)
+
+    def get(self, key: str) -> bytes:
+        from botocore.exceptions import ClientError
+
+        try:
+            return self._s3.get_object(Bucket=self.bucket, Key=key)["Body"].read()
+        except ClientError as e:
+            if e.response.get("Error", {}).get("Code") in ("404", "NoSuchKey"):
+                raise FileNotFoundError(key) from e
+            raise
+
+    def uri(self, key: str) -> str:
+        return f"s3://{self.bucket}/{key}"
+
+
+def blob_store_for(settings) -> "BlobStore":
+    """The store the configuration names. Uploads and reads both go through here."""
+    if settings.blob_backend == "s3":
+        return S3BlobStore(settings.s3_bucket, settings.s3_endpoint_url, settings.s3_region)
+    return LocalBlobStore(settings.storage_root)
+
+
+def read_blob(settings, uri: str) -> bytes:
+    """Bytes behind a stored URI. Works for both schemes, so a database row written
+    under local storage stays readable after the switch to S3 and vice versa."""
+    if uri.startswith("s3://"):
+        bucket, _, key = uri[len("s3://"):].partition("/")
+        return S3BlobStore(bucket, settings.s3_endpoint_url, settings.s3_region).get(key)
+    return Path(uri.removeprefix("file://")).read_bytes()

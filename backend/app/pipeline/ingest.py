@@ -31,7 +31,7 @@ from .link import choose_ref, recompute_threads, reresolve_package
 from .ocr import OcrPage, recognize_page
 from .provenance import map_span_to_bbox
 from .rasterize import get_page_count, rasterize_page
-from .storage import LocalBlobStore, original_key, raster_key, sha256_hex
+from .storage import BlobStore, original_key, raster_key, sha256_hex
 from .validate import validate_verbatim
 
 # Bumped whenever anything that can change the register changes -- here the
@@ -121,7 +121,7 @@ def _ensure_pipeline_version(conn: psycopg.Connection, llm_model: str) -> None:
 
 def ingest_pdf(
     conn: psycopg.Connection,
-    store: LocalBlobStore,
+    store: BlobStore,
     openai_client: OpenAI,
     *,
     package_id: str,
