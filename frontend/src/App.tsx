@@ -4,7 +4,6 @@ import { FilterBand, EMPTY_FILTERS, type Filters } from "./components/FilterBand
 import { Register } from "./components/Register";
 import { ThreadScreen } from "./components/ThreadScreen";
 import { QueryPanel } from "./components/QueryPanel";
-import { letters as fixtureLetters, packageInfo as fixturePackageInfo } from "./data/fixtures";
 import { parseChainageMetres } from "./lib/chainage";
 import type { Letter, PackageInfo } from "./types";
 import { UPLOAD_PACKAGE_ID, describeUploadResult, fetchLetters, fetchPackageInfo, uploadDocument } from "./lib/api";
@@ -28,8 +27,15 @@ function App() {
   const [livePackageInfo, setLivePackageInfo] = useState<PackageInfo | null>(null);
   const [uploadStatus, setUploadStatus] = useState<string | null>(null);
 
-  const letters = live ? liveLetters : fixtureLetters;
-  const packageInfo = live && livePackageInfo ? livePackageInfo : fixturePackageInfo;
+  // This screen only renders for a signed-in user, so the sample package and
+  // letters must never appear here: a real account with no letters yet, or a
+  // failed load, shows an empty register instead.
+  const EMPTY_PACKAGE_INFO: PackageInfo = {
+    name: "Correspondence Register", contractNo: "", periodFrom: "", periodTo: "",
+    documentsIngested: 0, documentsTotal: 0,
+  };
+  const letters = live ? liveLetters : [];
+  const packageInfo = live && livePackageInfo ? livePackageInfo : EMPTY_PACKAGE_INFO;
 
   const refreshLive = async () => {
     const [ls, pkg] = await Promise.all([
@@ -53,7 +59,7 @@ function App() {
       .then((ls) => {
         if (ls.length > 0) setLive(true);
       })
-      .catch(() => {});
+      .catch(() => setUploadStatus("Could not load your register. Showing no letters."));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

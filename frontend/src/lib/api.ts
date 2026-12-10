@@ -10,7 +10,7 @@ import type { ExtractedFieldProvenance, Letter, PackageInfo } from "../types";
 // read the new id, rebuild, redeploy -- and a stale bundle then pointed a live UI at
 // a package that no longer existed. The build-time value remains the fallback for
 // local dev, where the seeded id is stable and the backend may not be running yet.
-export let UPLOAD_PACKAGE_ID = import.meta.env.VITE_UPLOAD_PACKAGE_ID || "51299903-aec7-43c6-9ad0-cc2043578a0d";
+export let UPLOAD_PACKAGE_ID: string = import.meta.env.VITE_UPLOAD_PACKAGE_ID || "";
 
 // Configurable per deployment. `??` rather than `||` so an explicitly EMPTY
 // value is honoured and means "same origin": every request becomes a relative

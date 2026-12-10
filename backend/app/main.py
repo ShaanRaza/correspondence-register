@@ -32,11 +32,16 @@ from .auth import (
     user_for_token, verify_password,
 )
 from .bootstrap import ensure_schema
+from .ratelimit import FailureLimiter
 from .pipeline.extract import make_client, resolve_base_url, resolve_model
 from .config import get_settings
 from .pipeline.ingest import IngestResult, ingest_pdf
+
+# Wrong access and invite codes, counted per client address. In-memory, so the
+# limit holds per process; see app/ratelimit.py before scaling out.
+_guess_limiter = FailureLimiter(max_failures=5, window_seconds=600)
 from .pipeline.link import recompute_threads, reresolve_package
-from .pipeline.storage import LocalBlobStore
+from .pipeline.storage import blob_store_for, read_blob
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
@@ -207,7 +212,7 @@ def _create_register_for(conn: psycopg.Connection, user_id: str, email: str) -> 
 
 
 @app.post("/api/auth/signup")
-def signup(body: SignupBody, response: Response) -> dict:
+def signup(body: SignupBody, request: Request, response: Response) -> dict:
     settings = get_settings()
     email = normalize_email(body.email)
     if "@" not in email or len(email) < 3:
@@ -217,8 +222,13 @@ def signup(body: SignupBody, response: Response) -> dict:
     # APP_PASSWORD doubles as the invite code: without it anyone who finds the
     # URL could create an account on this instance. Unset means open signup,
     # which is the local-development default.
-    if settings.app_password and body.inviteCode != settings.app_password:
-        raise HTTPException(status_code=403, detail="That invite code is not correct.")
+    if settings.app_password:
+        guess_key = f"signup:{request.client.host if request.client else 'unknown'}"
+        _guess_limiter.check(guess_key)
+        if body.inviteCode != settings.app_password:
+            _guess_limiter.record_failure(guess_key)
+            raise HTTPException(status_code=403, detail="That invite code is not correct.")
+        _guess_limiter.reset(guess_key)
 
     with psycopg.connect(settings.database_url) as conn:
         with conn.cursor() as cur:
@@ -354,11 +364,19 @@ def google_callback(request: Request, code: str = "", state: str = "") -> Respon
 
     with psycopg.connect(settings.database_url) as conn:
         with conn.cursor() as cur:
-            cur.execute(
-                "SELECT id FROM users WHERE google_sub = %s OR email = %s", (google_sub, email)
-            )
+            cur.execute("SELECT id FROM users WHERE google_sub = %s", (google_sub,))
             row = cur.fetchone()
             if row is None:
+                # An account already exists under this email but was not created
+                # by this Google identity. Its password may have been set by
+                # someone else, so a verified Google address alone must not open
+                # it. Refuse rather than link.
+                cur.execute("SELECT 1 FROM users WHERE email = %s", (email,))
+                if cur.fetchone() is not None:
+                    raise HTTPException(
+                        status_code=409,
+                        detail="An account already exists for this email. Sign in with your password.",
+                    )
                 # Signing in is open: a new account gets an empty private
                 # register and can do nothing that costs anything. The gate that
                 # matters sits on UPLOAD, which is what spends model credits.
@@ -440,8 +458,12 @@ def unlock_uploads(body: UnlockBody, request: Request) -> dict:
         user_id, _ = require_user(request, conn)
         if not settings.app_password:
             return {"uploadUnlocked": True}
+        guess_key = f"unlock:{request.client.host if request.client else 'unknown'}"
+        _guess_limiter.check(guess_key)
         if body.code.strip() != settings.app_password:
+            _guess_limiter.record_failure(guess_key)
             raise HTTPException(status_code=403, detail="That code is not correct.")
+        _guess_limiter.reset(guess_key)
         with conn.cursor() as cur:
             cur.execute("UPDATE users SET upload_unlocked = true WHERE id = %s", (user_id,))
         conn.commit()
@@ -476,7 +498,7 @@ def _ingest_blocking(
     """Every blocking step of an ingest, isolated so it can be handed to a
     threadpool. HTTPExceptions raised here propagate out of run_in_threadpool
     normally and are handled by FastAPI exactly as if raised inline."""
-    store = LocalBlobStore(settings.storage_root)
+    store = blob_store_for(settings)
     # Works against OpenAI or any OpenAI-compatible gateway (OpenRouter):
     # see extract.resolve_base_url / resolve_model.
     client = make_client(openai_api_key)
@@ -544,7 +566,17 @@ async def upload_document(
             ),
         )
 
-    pdf_bytes = await file.read()
+    # Read one byte past the cap: enough to know it was exceeded, without ever
+    # holding an oversize file in memory.
+    pdf_bytes = await file.read(settings.max_upload_bytes + 1)
+    if len(pdf_bytes) > settings.max_upload_bytes:
+        raise HTTPException(
+            status_code=413,
+            detail="That file is too large to process.",
+        )
+    # The spec allows a few bytes of junk before the header, so look near the start.
+    if b"%PDF" not in pdf_bytes[:1024]:
+        raise HTTPException(status_code=400, detail="That file is not a PDF.")
 
     # Off the event loop, not on it. ingest_pdf() is entirely blocking work --
     # poppler and tesseract subprocesses, a synchronous LLM HTTP call, and
@@ -765,8 +797,9 @@ def download_original(sha256: str, request: Request):
             row = cur.fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="No such document.")
-    path = Path(row[0].removeprefix("file://"))
-    if not path.is_file():
+    try:
+        pdf_bytes = read_blob(settings, row[0])
+    except FileNotFoundError:
         raise HTTPException(status_code=404, detail="Original file missing from storage.")
     # HTTP headers are latin-1; real filenames here are not. One of these
     # documents is "... GFC Drawing \u2013 Superstructure ...", whose en dash
@@ -777,7 +810,7 @@ def download_original(sha256: str, request: Request):
     ascii_name = filename.encode("ascii", "replace").decode("ascii").replace('"', "")
     quoted = urllib.parse.quote(filename, safe="")
     return Response(
-        content=path.read_bytes(),
+        content=pdf_bytes,
         media_type="application/pdf",
         headers={
             "Content-Disposition":
@@ -845,10 +878,11 @@ def get_page_raster(sha256: str, page_no: int, request: Request):
     if row is None:
         raise HTTPException(status_code=404, detail=f"No raster for {sha256!r} page {page_no}")
 
-    path = Path(row[0].removeprefix("file://"))
-    if not path.is_file():
-        raise HTTPException(status_code=404, detail="Raster file missing on disk")
-    return Response(content=path.read_bytes(), media_type="image/png")
+    try:
+        png_bytes = read_blob(settings, row[0])
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="Raster file missing from storage")
+    return Response(content=png_bytes, media_type="image/png")
 
 
 @app.get("/api/packages/{package_id}/citations/ambiguous")

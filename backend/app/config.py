@@ -32,6 +32,15 @@ class Settings:
     # Public origin, for building the OAuth redirect URI. Derived from the
     # request when unset, which is correct behind Railway's proxy.
     public_base_url: str | None
+    # Largest PDF accepted, in bytes. Uploads are read fully into memory, so
+    # this bounds the memory one request can take.
+    max_upload_bytes: int
+    # Where originals and page rasters live: 'local' (container disk, the demo
+    # default) or 's3' (any S3-compatible store). Chosen by configuration only.
+    blob_backend: str
+    s3_bucket: str | None
+    s3_endpoint_url: str | None
+    s3_region: str
 
 
 def get_settings() -> Settings:
@@ -46,4 +55,9 @@ def get_settings() -> Settings:
         google_client_id=os.environ.get("GOOGLE_CLIENT_ID") or None,
         google_client_secret=os.environ.get("GOOGLE_CLIENT_SECRET") or None,
         public_base_url=(os.environ.get("PUBLIC_BASE_URL") or "").rstrip("/") or None,
+        max_upload_bytes=int(os.environ.get("MAX_UPLOAD_BYTES") or 25 * 1024 * 1024),
+        blob_backend=(os.environ.get("BLOB_BACKEND") or "local").strip().lower(),
+        s3_bucket=os.environ.get("S3_BUCKET") or None,
+        s3_endpoint_url=os.environ.get("S3_ENDPOINT_URL") or None,
+        s3_region=os.environ.get("S3_REGION") or "auto",
     )
