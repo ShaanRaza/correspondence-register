@@ -9,8 +9,8 @@ Set these in the Render dashboard. Never commit values to git.
 | `OPENAI_BASE_URL` | `https://generativelanguage.googleapis.com/v1beta/openai/` | Points the OpenAI client at Gemini. Confirm in Task 9 |
 | `OPENAI_MODEL` | `<gemini-model-name>` | Set to the Gemini model confirmed in Task 9 |
 | `APP_PASSWORD` | `<long-random-invite-code>` | Generate with a password manager |
-| `ALLOWED_ORIGIN` | `https://<service-url>` | Public HTTPS URL of the service |
-| `PUBLIC_BASE_URL` | `https://<service-url>` | Same URL |
+| `ALLOWED_ORIGIN` | `https://correspondence-register.onrender.com` | Public HTTPS URL of the service |
+| `PUBLIC_BASE_URL` | `https://correspondence-register.onrender.com` | Same URL |
 | `BLOB_BACKEND` | `s3` | Originals and rasters go to object storage |
 | `S3_BUCKET` | `correspondance-register` | Private bucket |
 | `S3_ENDPOINT_URL` | `https://s3.filebase.io` | Filebase S3 endpoint (not the `.com` IPFS endpoint) |

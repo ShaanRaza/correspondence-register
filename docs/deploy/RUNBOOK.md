@@ -7,14 +7,14 @@ Record of what was provisioned. Names and regions only. Secret values live in ea
 | Role | Provider | Plan | Account owner | Status |
 |---|---|---|---|---|
 | Postgres (pgvector) | Neon | Free | owner | [x] created  [x] pgvector enabled |
-| Web service | Render | Free (upgrade to Starter if smoke test runs out of memory) | owner | [ ] created |
+| Web service | Render | Free (upgrade to Starter if smoke test runs out of memory) | owner | [x] created  [ ] env vars set  [ ] deployed, `/api/health` ok |
 | Originals and page rasters | Filebase (S3-compatible, `s3.filebase.io`) | Free tier, no card | owner | [ ] account created  [ ] private bucket created  [ ] bucket-scoped key created |
 | Extraction model | Google Gemini API | Free tier | owner | [ ] key created |
 
 ## Records to fill in (no values)
 
 - Neon project: `Correspondance Register` (ID `patient-mud-14082578`), AWS Asia Pacific 1 (Singapore), free plan, default branch `production`, no IP restrictions
-- Render service name: ____ (repo `ShaanRaza/correspondence-register`, root `Dockerfile`, health check `/api/health`)
+- Render service: ID `srv-dcd6ap6q1p3s739ps280`, URL `https://correspondence-register.onrender.com` (repo `ShaanRaza/correspondence-register`, root `Dockerfile`, health check `/api/health`)
 - Filebase bucket name: `correspondance-register` (private; default)
 - Filebase access key label: ____ (scoped to the bucket)
 - Gemini key label: ____
