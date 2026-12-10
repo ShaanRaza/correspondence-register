@@ -6,7 +6,7 @@ Record of what was provisioned. Names and regions only. Secret values live in ea
 
 | Role | Provider | Plan | Account owner | Status |
 |---|---|---|---|---|
-| Postgres (pgvector) | Neon | Free | owner | [x] created  [ ] pgvector enabled |
+| Postgres (pgvector) | Neon | Free | owner | [x] created  [x] pgvector enabled |
 | Web service | Render | Free (upgrade to Starter if smoke test runs out of memory) | owner | [ ] created |
 | Originals and page rasters | Filebase (S3-compatible, `s3.filebase.io`) | Free tier, no card | owner | [ ] account created  [ ] private bucket created  [ ] bucket-scoped key created |
 | Extraction model | Google Gemini API | Free tier | owner | [ ] key created |
