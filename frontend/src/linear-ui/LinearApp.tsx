@@ -11,7 +11,6 @@ import tokenStyles from "./tokens.module.css";
 import { EMPTY_FILTERS, type Filters } from "../components/FilterBand";
 import { runQuery, type QueryResult } from "../lib/query";
 import { buildSuggestions } from "../lib/suggest";
-import { letters as fixtureLetters, packageInfo as fixturePackageInfo } from "../data/fixtures";
 import { parseChainageMetres } from "../lib/chainage";
 import type { Letter, PackageInfo } from "../types";
 import {
@@ -65,8 +64,15 @@ export function LinearApp() {
   const [citationReviewOpen, setCitationReviewOpen] = useState(false);
   const [ambiguousCitations, setAmbiguousCitations] = useState<AmbiguousCitation[]>([]);
 
-  const letters = live ? liveLetters : fixtureLetters;
-  const packageInfo = live && livePackageInfo ? livePackageInfo : fixturePackageInfo;
+  // Rendered only for a signed-in user (see AuthGate), so the sample package and
+  // letters are never shown here: an account with no letters yet, or a failed
+  // load, gets an empty register and a message instead.
+  const EMPTY_PACKAGE_INFO: PackageInfo = {
+    name: "Correspondence Register", contractNo: "", periodFrom: "", periodTo: "",
+    documentsIngested: 0, documentsTotal: 0,
+  };
+  const letters = live ? liveLetters : [];
+  const packageInfo = live && livePackageInfo ? livePackageInfo : EMPTY_PACKAGE_INFO;
 
   const refreshAmbiguousCitations = () =>
     fetchAmbiguousCitations(UPLOAD_PACKAGE_ID)
@@ -98,7 +104,7 @@ export function LinearApp() {
       .then((ls) => {
         if (ls.length > 0) setLive(true);
       })
-      .catch(() => {});
+      .catch(() => setUploadStatus("Could not load your register. Showing no letters."));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
