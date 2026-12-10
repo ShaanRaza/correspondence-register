@@ -11,7 +11,7 @@ S1 RASTERIZE     300 DPI, deskew, despeckle, threshold → page images
   │
 S2 OCR           provider → page text + word tokens with normalized bboxes
   │
-S3 EXTRACT       Claude Opus 5, strict schema, every field carries a VERBATIM substring
+S3 EXTRACT       OpenAI (gpt-4o-mini), strict schema, every field carries a VERBATIM substring
   │
 S4 VALIDATE      deterministic. verbatim must be findable in the OCR text, or the field dies.
   │

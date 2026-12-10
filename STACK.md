@@ -155,6 +155,8 @@ Put all of them behind **one interface** returning a normalized `{text, tokens: 
 
 ## LLM — Claude Opus 5 (`claude-opus-5`)
 
+> **Superseded 2026-12-10:** extraction now uses the OpenAI SDK (`gpt-4o-mini` by default). See `backend/app/pipeline/extract.py`. The Claude table below is kept as the original evaluation.
+
 | Model | ID | Context | Max output | Input /MTok | Output /MTok | Batch in/out | Cache read | Role here |
 |---|---|---|---|---|---|---|---|---|
 | Claude Opus 5 | `claude-opus-5` | 1M | 128K | $5.00 | $25.00 | $2.50 / $12.50 | $0.50 | **extraction** |

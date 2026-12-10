@@ -1,7 +1,7 @@
 # Running this yourself
 
 This is a per-package correspondence register for EPC contractor correspondence —
-real OCR, real Gemini extraction, real provenance. These steps get it running on
+real OCR, real OpenAI extraction, real provenance. These steps get it running on
 your own machine with your own data and your own API key; nothing from the
 person who sent you this is included (no documents, no credentials).
 
@@ -39,7 +39,7 @@ cp .env.example .env
 Open `backend/.env` and fill in `DATABASE_URL` with your own Postgres username
 (run `whoami` if unsure — the default `postgresql://postgres@localhost/...`
 often isn't right on macOS, where your own username is usually the role).
-Leave `GEMINI_API_KEY` blank here — you'll enter it in the browser instead (see
+Leave `OPENAI_API_KEY` blank here — you'll enter it in the browser instead (see
 step 6), which is the easier path if you're just trying this out. Only set it
 here if you want every upload from this machine to use the same key by default.
 
@@ -70,14 +70,14 @@ npm run dev
 
 Open the URL it prints (typically `http://localhost:5173`).
 
-## 5. Get a free Gemini API key
+## 5. Get an OpenAI API key
 
-Free tier, no credit card: https://aistudio.google.com/apikey — capped at
-20 requests/day, and each document you upload is one request.
+Create a key at https://platform.openai.com/api-keys. Each uploaded document is billed
+to that account, so set a spending limit there before you upload anything.
 
 ## 6. Use it
 
-Click **Upload** in the title bar. Paste your Gemini key into the "Gemini API
+Click **Upload** in the title bar. Paste your OpenAI key into the "OpenAI API
 key" field there (it's saved only in your browser, sent only with your own
 uploads — nothing about it touches this codebase). Drop in a real PDF letter
 and watch it actually get OCR'd, extracted, and validated — this isn't a demo
@@ -85,7 +85,7 @@ with fixture data, it's the real pipeline running against whatever you give it.
 
 ## What you get vs. what you don't
 
-Real: OCR (Tesseract, English + Hindi), LLM extraction (Gemini) with
+Real: OCR (Tesseract, English + Hindi), LLM extraction (OpenAI) with
 verbatim-verified fields, click-to-locate source highlighting on the actual
 scanned page, deterministic duplicate/near-duplicate detection, citation
 threading with a human-review step for ambiguous matches.
