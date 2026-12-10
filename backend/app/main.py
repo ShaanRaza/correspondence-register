@@ -364,11 +364,19 @@ def google_callback(request: Request, code: str = "", state: str = "") -> Respon
 
     with psycopg.connect(settings.database_url) as conn:
         with conn.cursor() as cur:
-            cur.execute(
-                "SELECT id FROM users WHERE google_sub = %s OR email = %s", (google_sub, email)
-            )
+            cur.execute("SELECT id FROM users WHERE google_sub = %s", (google_sub,))
             row = cur.fetchone()
             if row is None:
+                # An account already exists under this email but was not created
+                # by this Google identity. Its password may have been set by
+                # someone else, so a verified Google address alone must not open
+                # it. Refuse rather than link.
+                cur.execute("SELECT 1 FROM users WHERE email = %s", (email,))
+                if cur.fetchone() is not None:
+                    raise HTTPException(
+                        status_code=409,
+                        detail="An account already exists for this email. Sign in with your password.",
+                    )
                 # Signing in is open: a new account gets an empty private
                 # register and can do nothing that costs anything. The gate that
                 # matters sits on UPLOAD, which is what spends model credits.
