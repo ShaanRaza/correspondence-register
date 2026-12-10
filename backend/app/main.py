@@ -32,9 +32,14 @@ from .auth import (
     user_for_token, verify_password,
 )
 from .bootstrap import ensure_schema
+from .ratelimit import FailureLimiter
 from .pipeline.extract import make_client, resolve_base_url, resolve_model
 from .config import get_settings
 from .pipeline.ingest import IngestResult, ingest_pdf
+
+# Wrong access and invite codes, counted per client address. In-memory, so the
+# limit holds per process; see app/ratelimit.py before scaling out.
+_guess_limiter = FailureLimiter(max_failures=5, window_seconds=600)
 from .pipeline.link import recompute_threads, reresolve_package
 from .pipeline.storage import LocalBlobStore
 
@@ -207,7 +212,7 @@ def _create_register_for(conn: psycopg.Connection, user_id: str, email: str) -> 
 
 
 @app.post("/api/auth/signup")
-def signup(body: SignupBody, response: Response) -> dict:
+def signup(body: SignupBody, request: Request, response: Response) -> dict:
     settings = get_settings()
     email = normalize_email(body.email)
     if "@" not in email or len(email) < 3:
@@ -217,8 +222,13 @@ def signup(body: SignupBody, response: Response) -> dict:
     # APP_PASSWORD doubles as the invite code: without it anyone who finds the
     # URL could create an account on this instance. Unset means open signup,
     # which is the local-development default.
-    if settings.app_password and body.inviteCode != settings.app_password:
-        raise HTTPException(status_code=403, detail="That invite code is not correct.")
+    if settings.app_password:
+        guess_key = f"signup:{request.client.host if request.client else 'unknown'}"
+        _guess_limiter.check(guess_key)
+        if body.inviteCode != settings.app_password:
+            _guess_limiter.record_failure(guess_key)
+            raise HTTPException(status_code=403, detail="That invite code is not correct.")
+        _guess_limiter.reset(guess_key)
 
     with psycopg.connect(settings.database_url) as conn:
         with conn.cursor() as cur:
@@ -440,8 +450,12 @@ def unlock_uploads(body: UnlockBody, request: Request) -> dict:
         user_id, _ = require_user(request, conn)
         if not settings.app_password:
             return {"uploadUnlocked": True}
+        guess_key = f"unlock:{request.client.host if request.client else 'unknown'}"
+        _guess_limiter.check(guess_key)
         if body.code.strip() != settings.app_password:
+            _guess_limiter.record_failure(guess_key)
             raise HTTPException(status_code=403, detail="That code is not correct.")
+        _guess_limiter.reset(guess_key)
         with conn.cursor() as cur:
             cur.execute("UPDATE users SET upload_unlocked = true WHERE id = %s", (user_id,))
         conn.commit()
