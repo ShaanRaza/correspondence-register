@@ -73,7 +73,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
           Correspondence Register
         </div>
         <div style={{ fontSize: 13, color: "#64748b", marginBottom: 18 }}>
-          Sign in with your Google account. Your register stays private to it.
+          Sign in with Google to open your register.
         </div>
 
         {session.googleEnabled ? (
@@ -96,7 +96,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
           </a>
         ) : (
           <div style={{ fontSize: 12.5, color: "#dc2626" }}>
-            Google sign-in is not configured on this server yet.
+            Sign-in unavailable. Contact the register owner.
           </div>
         )}
 
