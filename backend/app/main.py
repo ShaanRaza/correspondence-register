@@ -566,7 +566,17 @@ async def upload_document(
             ),
         )
 
-    pdf_bytes = await file.read()
+    # Read one byte past the cap: enough to know it was exceeded, without ever
+    # holding an oversize file in memory.
+    pdf_bytes = await file.read(settings.max_upload_bytes + 1)
+    if len(pdf_bytes) > settings.max_upload_bytes:
+        raise HTTPException(
+            status_code=413,
+            detail="That file is too large to process.",
+        )
+    # The spec allows a few bytes of junk before the header, so look near the start.
+    if b"%PDF" not in pdf_bytes[:1024]:
+        raise HTTPException(status_code=400, detail="That file is not a PDF.")
 
     # Off the event loop, not on it. ingest_pdf() is entirely blocking work --
     # poppler and tesseract subprocesses, a synchronous LLM HTTP call, and

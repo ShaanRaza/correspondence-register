@@ -32,6 +32,9 @@ class Settings:
     # Public origin, for building the OAuth redirect URI. Derived from the
     # request when unset, which is correct behind Railway's proxy.
     public_base_url: str | None
+    # Largest PDF accepted, in bytes. Uploads are read fully into memory, so
+    # this bounds the memory one request can take.
+    max_upload_bytes: int
 
 
 def get_settings() -> Settings:
@@ -46,4 +49,5 @@ def get_settings() -> Settings:
         google_client_id=os.environ.get("GOOGLE_CLIENT_ID") or None,
         google_client_secret=os.environ.get("GOOGLE_CLIENT_SECRET") or None,
         public_base_url=(os.environ.get("PUBLIC_BASE_URL") or "").rstrip("/") or None,
+        max_upload_bytes=int(os.environ.get("MAX_UPLOAD_BYTES") or 25 * 1024 * 1024),
     )
