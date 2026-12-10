@@ -15,7 +15,7 @@ Record of what was provisioned. Names and regions only. Secret values live in ea
 
 - Neon project name and region: ____
 - Render service name: ____ (repo `ShaanRaza/correspondence-register`, root `Dockerfile`, health check `/api/health`)
-- Filebase bucket name: ____ (must be private; default)
+- Filebase bucket name: `correspondance-register` (private; default)
 - Filebase access key label: ____ (scoped to the bucket)
 - Gemini key label: ____
 

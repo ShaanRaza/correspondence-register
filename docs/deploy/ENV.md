@@ -12,7 +12,7 @@ Set these in the Render dashboard. Never commit values to git.
 | `ALLOWED_ORIGIN` | `https://<service-url>` | Public HTTPS URL of the service |
 | `PUBLIC_BASE_URL` | `https://<service-url>` | Same URL |
 | `BLOB_BACKEND` | `s3` | Originals and rasters go to object storage |
-| `S3_BUCKET` | `<filebase-bucket-name>` | Private bucket |
+| `S3_BUCKET` | `correspondance-register` | Private bucket |
 | `S3_ENDPOINT_URL` | `https://s3.filebase.io` | Filebase S3 endpoint (not the `.com` IPFS endpoint) |
 | `S3_REGION` | `auto` | Filebase's S3 endpoint uses `auto` |
 | `AWS_ACCESS_KEY_ID` | `<filebase-access-key-id>` | Scoped to the bucket |
