@@ -48,3 +48,17 @@ Run on the live site as a second Google account, with the fictional `docs/deploy
 - Timing: about 25 to 35 seconds of OCR for 2 pages on the free instance, plus a wake-up of up to a minute after idle. A longer letter will take proportionally longer.
 - Not checked in the UI: search box. Not checked: a real multi-page letter.
 
+### Pre-launch checks, 11 Dec 2026
+
+Passed on the live site:
+- Signed-out requests to letters, original, page image, fields and upload all return 401.
+- A signed-in account asking for another account's register, package or upload gets 404.
+- A text file, and a non-PDF sent as PDF, are refused with 400 and a plain reason.
+- Search (press Enter) finds the letter. Click on a letter opens the viewer; the page image and highlight boxes load.
+
+Findings, not yet fixed:
+- The register shows "No documents match these filters." while letters are still loading, so a slow first load reads as an empty register.
+- The viewer's field list shows the date as `2024-06-14`; the design rules require `14 Jun 2024`.
+- First load of the viewer took about 15 seconds on an idle free instance.
+- Not tested: a letter longer than 2 pages; Google sign-in for an account that is not a listed test user (check that the OAuth consent screen is published); the free Gemini daily request cap across many users.
+
