@@ -28,9 +28,11 @@ function StatusBadge({ letter }: { letter: Letter }) {
 
 export function LinearRegister({
   letters,
+  loading,
   onOpen,
 }: {
   letters: Letter[];
+  loading: boolean;
   onOpen: (letter: Letter) => void;
 }) {
   return (
@@ -52,7 +54,7 @@ export function LinearRegister({
           {letters.length === 0 ? (
             <tr>
               <td colSpan={HEADS.length} className={styles.empty}>
-                No documents match these filters.
+                {loading ? "Loading register…" : "No documents match these filters."}
               </td>
             </tr>
           ) : (
