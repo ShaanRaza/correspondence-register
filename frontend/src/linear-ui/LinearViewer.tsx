@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ExtractedFieldProvenance, Letter } from "../types";
-import { formatDate } from "../lib/dates";
+import { displayIsoDate, formatDate } from "../lib/dates";
 import { fetchLetterFields, fetchRasterObjectUrl } from "../lib/api";
 import styles from "./LinearViewer.module.css";
 
@@ -28,11 +28,16 @@ function fieldKeyOf(f: ExtractedFieldProvenance): string {
 // showing "value" first.
 const VERBATIM_FIRST_FIELDS = new Set(["letter_ref", "cited_ref"]);
 
+// Date-valued fields: the normalized value is ISO, which DESIGN.md forbids in
+// the UI, so it is shown as DD MMM YYYY.
+const DATE_FIELDS = new Set(["dated", "received"]);
+
 function displayValue(f: ExtractedFieldProvenance): string {
   if (VERBATIM_FIRST_FIELDS.has(f.fieldKey)) {
     return f.valueVerbatim ?? f.valueText ?? "—";
   }
-  return f.valueText ?? f.valueVerbatim ?? "—";
+  const text = f.valueText ?? f.valueVerbatim ?? "—";
+  return DATE_FIELDS.has(f.fieldKey) ? displayIsoDate(text) : text;
 }
 
 /* Live letters (real uploads) render the actual scanned page raster with the
