@@ -7,7 +7,7 @@ Record of what was provisioned. Names and regions only. Secret values live in ea
 | Role | Provider | Plan | Account owner | Status |
 |---|---|---|---|---|
 | Postgres (pgvector) | Neon | Free | owner | [x] created  [x] pgvector enabled |
-| Web service | Render | Free (upgrade to Starter if smoke test runs out of memory) | owner | [x] created  [ ] env vars set  [ ] deployed, `/api/health` ok |
+| Web service | Render | Free (upgrade to Starter if smoke test runs out of memory) | owner | [x] created  [x] env vars set  [x] deployed, `/api/health` ok |
 | Originals and page rasters | Filebase (S3-compatible, `s3.filebase.io`) | Free tier, no card | owner | [ ] account created  [ ] private bucket created  [ ] bucket-scoped key created |
 | Extraction model | Google Gemini API | Free tier | owner | [ ] key created |
 
@@ -36,3 +36,15 @@ Record of what was provisioned. Names and regions only. Secret values live in ea
 - [ ] Filebase: create private bucket, create an access key limited to that bucket, copy into Render as `S3_*` and `AWS_*` variables.
 - [ ] Gemini: create key in Google AI Studio, set spending limit if offered, copy into Render as `OPENAI_API_KEY`.
 - [ ] Render: create the web service from the repo's root `Dockerfile`, then set variables from `ENV.md`.
+
+## End-user smoke test, 11 Dec 2026
+
+Run on the live site as a second Google account, with the fictional `docs/deploy/sample/sample-letter.pdf` only.
+
+- Sign-in with Google: pass. A new account gets its own empty register.
+- Upload: pass after three fixes to the environment, none to the code. The storage key was re-entered; `S3_BUCKET` was corrected; the Google key was replaced with one from a project with no unpaid balance (402); `OPENAI_MODEL` moved from `gemini-2.5-flash` to `gemini-3.5-flash-lite` (404, model closed to new keys).
+- Result: 1 letter in the register. Letter ref, date, subject, chainage and clause extracted. Parties unresolved, as the sample names none.
+- Original PDF download: pass (valid PDF, same size). Page image: pass. Field highlight boxes: present, `exact` validation on chainage.
+- Timing: about 25 to 35 seconds of OCR for 2 pages on the free instance, plus a wake-up of up to a minute after idle. A longer letter will take proportionally longer.
+- Not checked in the UI: search box. Not checked: a real multi-page letter.
+

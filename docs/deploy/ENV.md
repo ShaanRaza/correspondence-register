@@ -7,7 +7,7 @@ Set these in the Render dashboard. Never commit values to git.
 | `DATABASE_URL` | `postgresql://<user>:<password>@<neon-host>/<db>?sslmode=require` | Neon connection string |
 | `OPENAI_API_KEY` | `<gemini-api-key>` | Holds the Gemini key; the name is kept for compatibility |
 | `OPENAI_BASE_URL` | `https://generativelanguage.googleapis.com/v1beta/openai/` | Points the OpenAI client at Gemini. Confirm in Task 9 |
-| `OPENAI_MODEL` | `<gemini-model-name>` | Set to the Gemini model confirmed in Task 9 |
+| `OPENAI_MODEL` | `gemini-3.5-flash-lite` | Confirmed working on 11 Dec 2026. Google retires models for new keys without notice (`gemini-2.5-flash` returned 404); when uploads fail, read the error text in the Upload dialog |
 | `APP_PASSWORD` | `<long-random-invite-code>` | Generate with a password manager |
 | `ALLOWED_ORIGIN` | `https://correspondence-register.onrender.com` | Public HTTPS URL of the service |
 | `PUBLIC_BASE_URL` | `https://correspondence-register.onrender.com` | Same URL |
