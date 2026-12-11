@@ -375,7 +375,7 @@ def google_callback(request: Request, code: str = "", state: str = "") -> Respon
                 if cur.fetchone() is not None:
                     raise HTTPException(
                         status_code=409,
-                        detail="An account already exists for this email. Sign in with your password.",
+                        detail="An account already exists for this email. Contact the owner to recover it.",
                     )
                 # Signing in is open: a new account gets an empty private
                 # register and can do nothing that costs anything. The gate that

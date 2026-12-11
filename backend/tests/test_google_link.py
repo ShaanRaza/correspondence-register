@@ -67,6 +67,9 @@ def test_google_sign_in_does_not_open_password_account(google_env, monkeypatch):
     response = _callback(TestClient(main.app))
     assert response.status_code == 409
     assert "cr_session" not in response.cookies
+    # The app has no password sign-in screen, so the message must not send the user to one.
+    assert "password" not in response.json()["detail"].lower()
+    assert "owner" in response.json()["detail"].lower()
 
 
 def test_google_sign_in_still_works_for_an_already_linked_account(google_env, monkeypatch):
