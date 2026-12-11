@@ -50,6 +50,9 @@ export function LinearApp() {
   // upload switches the whole register into live mode rather than mixing the two.
   const [live, setLive] = useState(false);
   const [liveLetters, setLiveLetters] = useState<Letter[]>([]);
+  // False until the first fetch of this register settles, so a slow load is
+  // not shown as an empty register.
+  const [loaded, setLoaded] = useState(false);
   const [livePackageInfo, setLivePackageInfo] = useState<PackageInfo | null>(null);
   const [uploadStatus, setUploadStatus] = useState<string | null>(null);
   // Uploading a batch is real, sequential backend work (real OCR + real Gemini
@@ -102,9 +105,13 @@ export function LinearApp() {
     if (live) return;
     fetchLetters(UPLOAD_PACKAGE_ID)
       .then((ls) => {
-        if (ls.length > 0) setLive(true);
+        if (ls.length > 0) {
+          setLiveLetters(ls);
+          setLive(true);
+        }
       })
-      .catch(() => setUploadStatus("Could not load your register. Showing no letters."));
+      .catch(() => setUploadStatus("Could not load your register. Showing no letters."))
+      .finally(() => setLoaded(true));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -274,7 +281,7 @@ export function LinearApp() {
         reviewCount={ambiguousCitations.length}
       />
       <LinearFilterBand filters={filters} onChange={setFilters} />
-      <LinearRegister letters={visible} onOpen={openThread} />
+      <LinearRegister letters={visible} loading={!loaded} onOpen={openThread} />
       {overlays}
     </div>
   );
