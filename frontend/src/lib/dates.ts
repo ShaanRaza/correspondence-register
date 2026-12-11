@@ -36,3 +36,11 @@ export function daysBetween(fromIso: string | null, toIso: string | null): numbe
   if (Number.isNaN(from) || Number.isNaN(to)) return null;
   return Math.round((to - from) / 86_400_000);
 }
+
+/** For a date-valued field's text: an ISO `YYYY-MM-DD` value is shown as
+ *  `DD MMM YYYY`; anything else (free text the model could not normalize) is
+ *  returned untouched, because rewriting it would invent a date. */
+export function displayIsoDate(value: string): string {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) ? formatDate(value) : value;
+}
+
