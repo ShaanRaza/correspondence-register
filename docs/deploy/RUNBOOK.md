@@ -36,3 +36,11 @@ Record of what was provisioned. Names and regions only. Secret values live in ea
 - [ ] Filebase: create private bucket, create an access key limited to that bucket, copy into Render as `S3_*` and `AWS_*` variables.
 - [ ] Gemini: create key in Google AI Studio, set spending limit if offered, copy into Render as `OPENAI_API_KEY`.
 - [ ] Render: create the web service from the repo's root `Dockerfile`, then set variables from `ENV.md`.
+
+## Uploads run in the background (11 Dec 2026)
+
+`POST /api/packages/{id}/documents` now validates the file, returns `202` with a `job_id`, and runs the ingest on a background thread. The page polls `GET /api/packages/{id}/upload-jobs/{job_id}` every 3 s until the job is `done` or `failed`. Reason: a real scan took 100+ s per page on the free instance, and the browser dropped the connection ("Load failed") before the request finished.
+
+- Job state is kept in process memory. A restart or deploy during an upload loses the job record; the status endpoint then answers 404 and the page says the upload was interrupted. Nothing half-extracted is published, so uploading the file again is safe.
+- Failed or finished jobs are dropped after 6 hours; at most 500 are held.
+- Speed is unchanged. Set `RASTER_DPI=200` on Render to cut OCR time by about half (accuracy tradeoff on small print).
