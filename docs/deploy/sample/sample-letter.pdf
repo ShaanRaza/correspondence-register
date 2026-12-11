@@ -1,0 +1,43 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+2 0 obj
+<< /Length 245 >>
+stream
+BT /F1 12 Tf 60 740 Td 16 TL (Sample letter (fictional, for testing only)) Tj T* (Ref: SMP/TEST/001) Tj T* (Date: 14 Jun 2024) Tj T* (Subject: Notice of delivery schedule) Tj T* (Dear Sir, this is a fictional sample for the smoke test.) Tj T* ET
+endstream
+endobj
+3 0 obj
+<< /Length 191 >>
+stream
+BT /F1 12 Tf 60 740 Td 16 TL (Page 2 of the sample letter) Tj T* (Clause 4.2 is cited here for testing.) Tj T* (Chainage: Km 12+400 (fictional)) Tj T* (Yours faithfully, test author) Tj T* ET
+endstream
+endobj
+4 0 obj
+<< /Type /Page /Parent 6 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 1 0 R >> >> /Contents 2 0 R >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 6 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 1 0 R >> >> /Contents 3 0 R >>
+endobj
+6 0 obj
+<< /Type /Pages /Kids [4 0 R 5 0 R] /Count 2 >>
+endobj
+7 0 obj
+<< /Type /Catalog /Pages 6 0 R >>
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000009 00000 n 
+0000000079 00000 n 
+0000000375 00000 n 
+0000000617 00000 n 
+0000000743 00000 n 
+0000000869 00000 n 
+0000000932 00000 n 
+trailer
+<< /Size 8 /Root 7 0 R >>
+startxref
+981
+%%EOF

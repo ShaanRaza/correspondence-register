@@ -34,6 +34,21 @@ from .rasterize import get_page_count, rasterize_page
 from .storage import BlobStore, original_key, raster_key, sha256_hex
 from .validate import validate_verbatim
 
+_ERROR_BODY_LIMIT = 400
+
+
+def describe_error(e: Exception) -> str:
+    """str(e) for an AI-provider HTTP failure is only 'Error code: 404'; the
+    provider's own reason is in the response body. Append a bounded slice of it
+    so the upload dialog can name the cause. The body is the provider's reply,
+    never our request, so it carries no credentials."""
+    text = str(e)
+    response = getattr(e, "response", None)
+    body = getattr(response, "text", None)
+    if body:
+        text = f"{text} {body.strip()[:_ERROR_BODY_LIMIT]}"
+    return text
+
 # Bumped whenever anything that can change the register changes -- here the
 # extraction model. v1 Claude Opus 5, v2 Gemini, v3 OpenAI. The schema treats
 # pipeline_versions as the provenance record for exactly this, so a new LLM
@@ -269,13 +284,14 @@ def ingest_pdf(
             page_texts={pno: p.text for pno, p in ocr_pages.items()},
         )
     except Exception as e:  # noqa: BLE001 - genuinely need to record any failure
+        message = describe_error(e)
         with conn.cursor() as cur:
             cur.execute(
                 "UPDATE extraction_runs SET status = 'failed', error = %s, finished_at = now() WHERE id = %s",
-                (str(e), extraction_run_id),
+                (message, extraction_run_id),
             )
         conn.commit()
-        return IngestResult(sha256, False, str(extraction_run_id), [], error=str(e))
+        return IngestResult(sha256, False, str(extraction_run_id), [], error=message)
 
     with conn.cursor() as cur:
         cur.execute(
