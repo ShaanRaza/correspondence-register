@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import os
 import secrets
+import threading
 import urllib.parse
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -20,10 +21,9 @@ import httpx
 import psycopg
 from fastapi import FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
-from starlette.concurrency import run_in_threadpool
 
 from .auth import (
     SESSION_COOKIE, assert_owns_package, create_session, delete_session,
@@ -33,6 +33,7 @@ from .auth import (
 )
 from .bootstrap import ensure_schema
 from .ratelimit import FailureLimiter
+from .upload_jobs import jobs as upload_jobs
 from .pipeline.extract import make_client, resolve_base_url, resolve_model
 from .config import get_settings
 from .pipeline.ingest import IngestResult, ingest_pdf
@@ -496,8 +497,8 @@ def _ingest_blocking(
     openai_api_key: str,
 ) -> IngestResult:
     """Every blocking step of an ingest, isolated so it can be handed to a
-    threadpool. HTTPExceptions raised here propagate out of run_in_threadpool
-    normally and are handled by FastAPI exactly as if raised inline."""
+    background thread. HTTPExceptions raised here are caught by
+    _run_upload_job and recorded on the job as its error."""
     store = blob_store_for(settings)
     # Works against OpenAI or any OpenAI-compatible gateway (OpenRouter):
     # see extract.resolve_base_url / resolve_model.
@@ -578,35 +579,62 @@ async def upload_document(
     if b"%PDF" not in pdf_bytes[:1024]:
         raise HTTPException(status_code=400, detail="That file is not a PDF.")
 
-    # Off the event loop, not on it. ingest_pdf() is entirely blocking work --
-    # poppler and tesseract subprocesses, a synchronous LLM HTTP call, and
-    # psycopg queries -- and running it directly inside `async def` froze the
-    # single uvicorn worker (Render sets WEB_CONCURRENCY=1 on a 0.1-CPU
-    # instance) for the whole ingest. Nothing else could be served meanwhile,
-    # including the platform's own health checks, so the service was killed and
-    # restarted mid-upload: every request 500'd or hung and the site appeared
-    # down. Confirmed from logs -- an upload POST logged no response at all,
-    # followed by a service restart. A threadpool keeps the loop free.
-    result: IngestResult = await run_in_threadpool(
-        _ingest_blocking,
-        settings=settings,
-        package_id=package_id,
-        pdf_bytes=pdf_bytes,
-        original_filename=file.filename,
-        openai_api_key=effective_key,
-    )
+    # The ingest runs on its own thread and this request returns now. It is
+    # entirely blocking work -- poppler and tesseract subprocesses, a
+    # synchronous LLM HTTP call, psycopg queries -- and on the free host a real
+    # scan takes minutes: held open inside the request, the browser or the
+    # proxy dropped the connection first ("Load failed") while the server was
+    # still working. It must also stay off the event loop: running it inline
+    # froze the single uvicorn worker, so health checks failed and the service
+    # was restarted mid-upload. A thread keeps the loop free; the page reads
+    # the outcome from GET .../upload-jobs/{job_id}.
+    job = upload_jobs.create(user_id=str(user_id), package_id=package_id,
+                             filename=file.filename or "document.pdf")
+    threading.Thread(
+        target=_run_upload_job,
+        kwargs=dict(job_id=job.id, settings=settings, package_id=package_id,
+                    pdf_bytes=pdf_bytes, original_filename=file.filename,
+                    openai_api_key=effective_key),
+        daemon=True,
+    ).start()
+    return JSONResponse(status_code=202, content={"job_id": job.id, "status": job.status})
 
+
+def _run_upload_job(*, job_id: str, **ingest_kwargs) -> None:
+    """Background body of an upload. Records the outcome on the job; nothing
+    raised here can reach a client, so every path ends in finish() or fail()."""
+    try:
+        result: IngestResult = _ingest_blocking(**ingest_kwargs)
+    except HTTPException as e:
+        upload_jobs.fail(job_id, error=str(e.detail))
+        return
+    except Exception as e:  # noqa: BLE001 -- the job must always reach a final state
+        upload_jobs.fail(job_id, error=f"{type(e).__name__}: {e}")
+        return
     if result.error:
-        raise HTTPException(status_code=502, detail=f"Extraction failed: {result.error}")
-
-    return {
+        upload_jobs.fail(job_id, error=f"Extraction failed: {result.error}")
+        return
+    upload_jobs.finish(job_id, result={
         "document_sha256": result.document_sha256,
         "is_duplicate": result.is_duplicate,
         "extraction_run_id": result.extraction_run_id,
         "letter_ids": result.letter_ids,
         "letters_found": len(result.letter_ids),
         "matched_existing": result.matched_existing or [],
-    }
+    })
+
+
+@app.get("/api/packages/{package_id}/upload-jobs/{job_id}")
+def get_upload_job(package_id: str, job_id: str, request: Request) -> dict:
+    settings = get_settings()
+    with psycopg.connect(settings.database_url) as conn:
+        user_id, _ = require_user(request, conn)
+        assert_owns_package(conn, user_id, package_id)
+    job = upload_jobs.get(job_id, user_id=str(user_id), package_id=package_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Unknown upload job.")
+    return {"job_id": job.id, "status": job.status, "filename": job.filename,
+            "result": job.result, "error": job.error}
 
 
 @app.get("/api/packages/{package_id}")

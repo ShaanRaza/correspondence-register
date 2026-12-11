@@ -184,6 +184,27 @@ export function setStoredOpenAIKey(key: string): void {
   }
 }
 
+const POLL_INTERVAL_MS = 3000;
+// A real scan can take many minutes on the free host; this only stops a job
+// that never reports an outcome from being polled forever.
+const POLL_GIVE_UP_MS = 45 * 60 * 1000;
+// A dropped poll (wifi blip, server waking) is not a failed upload: the job is
+// still running server-side. Only give up after several in a row.
+const POLL_MAX_CONSECUTIVE_ERRORS = 8;
+
+type UploadJobBody = {
+  status: "processing" | "done" | "failed";
+  error: string | null;
+  result: {
+    document_sha256: string;
+    is_duplicate: boolean;
+    letters_found: number;
+    matched_existing?: { letter_ref: string | null; existing_letter_id: string }[];
+  } | null;
+};
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 export async function uploadDocument(packageId: string, file: File): Promise<UploadResult> {
   const form = new FormData();
   form.append("file", file);
@@ -197,16 +218,51 @@ export async function uploadDocument(packageId: string, file: File): Promise<Upl
     const body = await res.json().catch(() => ({}));
     throw new Error(body.detail || `Upload failed (${res.status})`);
   }
-  const json = await res.json();
-  return {
-    documentSha256: json.document_sha256,
-    isDuplicate: json.is_duplicate,
-    lettersFound: json.letters_found,
-    matchedExisting: (json.matched_existing || []).map((m: { letter_ref: string | null; existing_letter_id: string }) => ({
-      letterRef: m.letter_ref,
-      existingLetterId: m.existing_letter_id,
-    })),
-  };
+  // The server accepts the file and processes it in the background; progress
+  // is read from the job, so no single request stays open for the whole ingest.
+  const { job_id: jobId } = await res.json();
+
+  const startedAt = Date.now();
+  let errorsInARow = 0;
+  while (Date.now() - startedAt < POLL_GIVE_UP_MS) {
+    await sleep(POLL_INTERVAL_MS);
+    let jobRes: Response;
+    try {
+      jobRes = await apiFetch(`/api/packages/${packageId}/upload-jobs/${jobId}`);
+    } catch {
+      if (++errorsInARow >= POLL_MAX_CONSECUTIVE_ERRORS) {
+        throw new Error("Lost contact with the server while processing");
+      }
+      continue;
+    }
+    if (jobRes.status === 404) {
+      // The server forgot the job: it restarted mid-upload, so the file was
+      // never published. Nothing half-extracted exists; uploading again is safe.
+      throw new Error("Processing was interrupted by a server restart. Upload the file again.");
+    }
+    if (!jobRes.ok) {
+      if (++errorsInARow >= POLL_MAX_CONSECUTIVE_ERRORS) {
+        throw new Error(`Could not read upload progress (${jobRes.status})`);
+      }
+      continue;
+    }
+    errorsInARow = 0;
+    const job: UploadJobBody = await jobRes.json();
+    if (job.status === "failed") throw new Error(job.error || "Upload failed");
+    if (job.status === "done" && job.result) {
+      const json = job.result;
+      return {
+        documentSha256: json.document_sha256,
+        isDuplicate: json.is_duplicate,
+        lettersFound: json.letters_found,
+        matchedExisting: (json.matched_existing || []).map((m) => ({
+          letterRef: m.letter_ref,
+          existingLetterId: m.existing_letter_id,
+        })),
+      };
+    }
+  }
+  throw new Error("Processing is taking too long. Check the Documents panel later.");
 }
 
 export function describeUploadResult(filename: string, result: UploadResult): string {
