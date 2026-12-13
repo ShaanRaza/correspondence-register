@@ -14,10 +14,14 @@ import { fetchSession, googleSignInUrl, type Session } from "./lib/api";
  * means clicking one link and then one button. Signing IN to an existing account
  * never needs it.
  */
+const RETRY_EVERY_MS = 4000;
+const GIVE_UP_AFTER_MS = 3 * 60 * 1000;
+
 export function AuthGate({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [invite, setInvite] = useState("");
   const [needsInvite, setNeedsInvite] = useState(false);
+  const [gaveUp, setGaveUp] = useState(false);
 
   useEffect(() => {
     fetchSession().then((s) => {
@@ -45,6 +49,43 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
     window.addEventListener("pageshow", onPageShow);
     return () => window.removeEventListener("pageshow", onPageShow);
   }, []);
+
+  // The server did not answer (a free instance asleep takes up to a minute to
+  // wake). Ask again until it does, instead of showing sign-in state we never
+  // managed to read.
+  const unreachable = !!session?.unreachable;
+  useEffect(() => {
+    if (!unreachable) return;
+    const startedAt = Date.now();
+    const timer = window.setInterval(() => {
+      if (Date.now() - startedAt > GIVE_UP_AFTER_MS) {
+        window.clearInterval(timer);
+        setGaveUp(true);
+        return;
+      }
+      fetchSession().then((s) => {
+        if (!s.unreachable) {
+          window.clearInterval(timer);
+          setSession(s);
+        }
+      });
+    }, RETRY_EVERY_MS);
+    return () => window.clearInterval(timer);
+  }, [unreachable]);
+
+  if (unreachable) {
+    return (
+      <div style={{
+        position: "fixed", inset: 0, display: "flex", alignItems: "center",
+        justifyContent: "center", background: "#0f172a", color: "#94a3b8",
+        fontFamily: "system-ui, sans-serif", fontSize: 13,
+      }}>
+        {gaveUp
+          ? "Server not responding. Reload to try again."
+          : "Starting the server. This can take up to a minute."}
+      </div>
+    );
+  }
 
   if (session === null) {
     // A visible, non-blank state while checking (bounded to ~8s by

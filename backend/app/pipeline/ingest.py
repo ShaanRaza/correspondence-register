@@ -27,6 +27,7 @@ import psycopg
 from openai import OpenAI
 
 from .extract import extract_document
+from .timing import StageTimer
 from .link import choose_ref, recompute_threads, reresolve_package
 from .ocr import OcrPage, recognize_page
 from .provenance import map_span_to_bbox
@@ -199,24 +200,30 @@ def ingest_pdf(
     # a real request on a memory-constrained deployment. See rasterize.py.
     page_count = get_page_count(pdf_bytes)
     ocr_started = time.monotonic()
+    timer = StageTimer()
+    raster_total_bytes = 0
     ocr_pages: dict[int, OcrPage] = {}
     for page_no in range(1, page_count + 1):
-        page = rasterize_page(pdf_bytes, page_no)
-        raster_bytes = page.png_bytes()
+        with timer.step("render"):
+            page = rasterize_page(pdf_bytes, page_no)
+            raster_bytes = page.png_bytes()
+        raster_total_bytes += len(raster_bytes)
         key = raster_key(PIPELINE_VERSION_ID, sha256, page.page_no)
-        if not store.exists(key):
-            store.put(key, raster_bytes, immutable=True)
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                INSERT INTO document_pages (document_sha256, pipeline_version_id, page_no,
-                                             width_px, height_px, dpi, raster_uri)
-                VALUES (%s, %s, %s, %s, %s, 300, %s)
-                ON CONFLICT (document_sha256, pipeline_version_id, page_no) DO NOTHING
-                """,
-                (sha256, PIPELINE_VERSION_ID, page.page_no, page.width_px, page.height_px, store.uri(key)),
-            )
-        ocr_pages[page.page_no] = recognize_page(page)  # raises if the invariant fails
+        with timer.step("save"):
+            if not store.exists(key):
+                store.put(key, raster_bytes, immutable=True)
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO document_pages (document_sha256, pipeline_version_id, page_no,
+                                                 width_px, height_px, dpi, raster_uri)
+                    VALUES (%s, %s, %s, %s, %s, 300, %s)
+                    ON CONFLICT (document_sha256, pipeline_version_id, page_no) DO NOTHING
+                    """,
+                    (sha256, PIPELINE_VERSION_ID, page.page_no, page.width_px, page.height_px, store.uri(key)),
+                )
+        with timer.step("tesseract"):
+            ocr_pages[page.page_no] = recognize_page(page)  # raises if the invariant fails
 
     ocr_seconds = time.monotonic() - ocr_started
     # Split reported per document: OCR is local CPU (fixed by a bigger container
@@ -224,7 +231,8 @@ def ingest_pdf(
     # model or provider). Conflating them sends you optimizing the wrong half.
     print(
         f"[ocr] {page_count} page(s) {ocr_seconds:.2f}s "
-        f"({ocr_seconds / max(page_count, 1):.2f}s/page)",
+        f"({ocr_seconds / max(page_count, 1):.2f}s/page) "
+        f"[{timer.summary()}; page images {raster_total_bytes / 1024:.0f} KB]",
         flush=True,
     )
 

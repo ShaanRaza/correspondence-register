@@ -34,6 +34,9 @@ export interface Session {
   /** Whether THIS account may upload. Signing in is open; uploading spends the
    *  server's model credits, so it is the action behind the access code. */
   uploadUnlocked?: boolean;
+  /** True when the server did not answer (asleep, waking, down). Distinct from
+   *  signed-out: the page must not show sign-in state it could not read. */
+  unreachable?: boolean;
 }
 
 /** Exchanges the access code for a permanent unlock on this account. Stored
@@ -62,7 +65,11 @@ function postJson(path: string, body: unknown): Promise<Response> {
 export async function fetchSession(): Promise<Session> {
   try {
     const res = await fetchWithTimeout(`${API_BASE}/api/auth/me`, { credentials: "include" });
-    if (!res.ok) return DEFAULT_SESSION;
+    // Not-ok (Render answers 503 while a sleeping instance wakes) and a timeout
+    // both mean "could not read the session", not "signed out" or "sign-in
+    // disabled". Reporting them as DEFAULT_SESSION showed a false "Sign-in
+    // unavailable" to the first visitor after the free instance had slept.
+    if (!res.ok) return UNREACHABLE_SESSION;
     const json = await res.json();
     // Kept in sync here too: this is the check AuthGate actually renders on,
     // so the package id must be correct even on a run where bootstrapConfig's
@@ -70,7 +77,7 @@ export async function fetchSession(): Promise<Session> {
     if (json.packageId) UPLOAD_PACKAGE_ID = json.packageId;
     return json;
   } catch {
-    return DEFAULT_SESSION;
+    return UNREACHABLE_SESSION;
   }
 }
 
@@ -135,6 +142,7 @@ async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs = 8000
 }
 
 const DEFAULT_SESSION: Session = { signedIn: false, email: null, packageId: null };
+const UNREACHABLE_SESSION: Session = { ...DEFAULT_SESSION, unreachable: true };
 
 /** Best-effort early read of the account's register id, so components render
  *  with the right id from the start rather than the local-dev fallback. Never
