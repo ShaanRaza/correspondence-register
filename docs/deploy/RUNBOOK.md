@@ -48,3 +48,11 @@ Record of what was provisioned. Names and regions only. Secret values live in ea
 ## Upload speed, measured (13 Dec 2026)
 
 Same fictional 10-page letter, 200 DPI: 44 s on a 2-core workspace (about 4 s per page: 0.9 s render, 3.5 s tesseract), against more than 7 minutes unfinished on the Render free instance. A real one-page letter took 104 s and 249 s there. The code is not the bottleneck; the free instance's CPU is. The upload panel tells people to expect 1 to 4 minutes per page.
+
+## Concurrent uploads into one package deadlocked (13 Dec 2026)
+
+Symptom: with several files uploading at once, most failed with `DeadlockDetected ... while locking tuple in relation "packages"`.
+
+Cause: each upload inserts an `extraction_runs` row first, which holds a key-share lock on its `packages` row until commit. The later serial allocation used `SELECT ... FOR UPDATE` on that row, which conflicts with another upload's key-share lock, so two uploads waited on each other.
+
+Fix: `_allocate_serial` in `backend/app/pipeline/ingest.py` now uses one `UPDATE ... RETURNING`, which queues instead of deadlocking. Test: `backend/tests/test_serial_allocation_concurrency.py`. Database errors in an upload job now show "The database could not save this file. Upload the file again." instead of the raw message; the raw message goes to the server log.
