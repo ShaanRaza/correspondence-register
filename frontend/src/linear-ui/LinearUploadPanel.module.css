@@ -147,6 +147,18 @@
   background: var(--l-border-light);
 }
 
+.speedNote {
+  margin-top: 12px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--l-text-muted, #64748b);
+}
+
+.speedNoteLabel {
+  font-weight: 600;
+  color: var(--l-text, #0f172a);
+}
+
 .apiKeyHint {
   margin-top: 6px;
   font-size: 11px;

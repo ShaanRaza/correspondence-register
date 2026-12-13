@@ -44,3 +44,7 @@ Record of what was provisioned. Names and regions only. Secret values live in ea
 - Job state is kept in process memory. A restart or deploy during an upload loses the job record; the status endpoint then answers 404 and the page says the upload was interrupted. Nothing half-extracted is published, so uploading the file again is safe.
 - Failed or finished jobs are dropped after 6 hours; at most 500 are held.
 - Speed is unchanged. Set `RASTER_DPI=200` on Render to cut OCR time by about half (accuracy tradeoff on small print).
+
+## Upload speed, measured (13 Dec 2026)
+
+Same fictional 10-page letter, 200 DPI: 44 s on a 2-core workspace (about 4 s per page: 0.9 s render, 3.5 s tesseract), against more than 7 minutes unfinished on the Render free instance. A real one-page letter took 104 s and 249 s there. The code is not the bottleneck; the free instance's CPU is. The upload panel tells people to expect 1 to 4 minutes per page.
