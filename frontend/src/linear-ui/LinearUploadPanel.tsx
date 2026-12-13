@@ -138,6 +138,15 @@ export function LinearUploadPanel({
           )}
 
           {unlocked !== false && (
+          <div className={styles.speedNote}>
+            <span className={styles.speedNoteLabel}>Processing time</span>{" "}
+            This server is small and free. A scanned page takes 1 to 4 minutes, so a 10-page
+            letter can take 10 to 40 minutes. Keep this page open. Each letter appears in the
+            register when its file finishes.
+          </div>
+          )}
+
+          {unlocked !== false && (
           <div className={styles.apiKeyBlock}>
             <label className={styles.apiKeyLabel} htmlFor="openai-api-key">
               OpenAI API key <span className={styles.apiKeyOptional}>(optional — uses your own quota)</span>
