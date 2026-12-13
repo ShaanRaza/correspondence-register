@@ -608,6 +608,11 @@ def _run_upload_job(*, job_id: str, **ingest_kwargs) -> None:
     except HTTPException as e:
         upload_jobs.fail(job_id, error=str(e.detail))
         return
+    except psycopg.Error as e:
+        # Lock names, process ids and SQL context mean nothing to the person uploading.
+        print(f"[upload] database error: {type(e).__name__}: {e}", flush=True)
+        upload_jobs.fail(job_id, error="The database could not save this file. Upload the file again.")
+        return
     except Exception as e:  # noqa: BLE001 -- the job must always reach a final state
         upload_jobs.fail(job_id, error=f"{type(e).__name__}: {e}")
         return

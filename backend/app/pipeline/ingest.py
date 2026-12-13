@@ -93,6 +93,24 @@ def _fetch_parties(conn: psycopg.Connection, package_id: str) -> dict[str, str]:
         return {row[0]: str(row[1]) for row in cur.fetchall()}
 
 
+def _allocate_serial(conn: psycopg.Connection, package_id: str) -> int:
+    """Next register serial for the package, taken with one UPDATE ... RETURNING.
+
+    Not SELECT ... FOR UPDATE: by this point the upload has already inserted its
+    extraction_runs row, which holds a key-share lock on the packages row until commit.
+    FOR UPDATE conflicts with another upload's key-share lock, so two uploads into the
+    same package wait on each other ("deadlock detected"). A plain UPDATE does not
+    conflict with key-share locks; concurrent uploads just queue on this one row.
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            "UPDATE packages SET next_serial = next_serial + 1 WHERE id = %s RETURNING next_serial - 1",
+            (package_id,),
+        )
+        (serial,) = cur.fetchone()
+    return serial
+
+
 def _resolve_party(text: str | None, parties: dict[str, str]) -> str | None:
     """Best-effort substring match against this package's seeded CTR/AE parties.
     Real correspondence phrases parties in many ways ("M/s ABC Construction Ltd",
@@ -419,11 +437,8 @@ def ingest_pdf(
         else:
             direction = None  # neither side resolved to the contractor -- flagged, not guessed
 
+        serial = _allocate_serial(conn, package_id)
         with conn.cursor() as cur:
-            cur.execute("SELECT next_serial FROM packages WHERE id = %s FOR UPDATE", (package_id,))
-            (serial,) = cur.fetchone()
-            cur.execute("UPDATE packages SET next_serial = next_serial + 1 WHERE id = %s", (package_id,))
-
             cur.execute(
                 """
                 INSERT INTO letters (package_id, document_sha256, extraction_run_id, serial,

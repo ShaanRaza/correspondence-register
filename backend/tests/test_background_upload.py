@@ -112,6 +112,23 @@ def test_unexpected_exception_inside_the_job_is_reported(monkeypatch):
     assert "disk on fire" in body["error"]
 
 
+def test_database_error_is_reported_in_plain_words(monkeypatch):
+    import psycopg
+    from app import main
+    client, pkg = _client(monkeypatch)
+
+    def boom(**kwargs):
+        raise psycopg.errors.DeadlockDetected(
+            "deadlock detected\nDETAIL: Process 25363 waits for ShareLock on transaction 28293")
+
+    monkeypatch.setattr(main, "_ingest_blocking", boom)
+    job_id = _post(client, pkg).json()["job_id"]
+    body = _wait(client, pkg, job_id, {"done", "failed"})
+    assert body["status"] == "failed"
+    assert "Upload the file again" in body["error"]
+    assert "Process 25363" not in body["error"]  # no database internals shown to the user
+
+
 def test_another_account_cannot_read_the_job(monkeypatch):
     from app import main
     from app.pipeline.ingest import IngestResult
